@@ -1,6 +1,6 @@
 ### & ".\.venv\Scripts\activate"
 ### flask --app rs run
-# rs.py (Final Version with a Hardened Storyteller Prompt)
+# rs.py (Final Version with Advanced Storytelling Principles)
 
 import os
 import io
@@ -12,20 +12,16 @@ import warnings
 import base64
 from datetime import datetime
 from pydub import AudioSegment
+import wave # Using built-in wave module
 
-import google.generativeai as genai
-import librosa
-import soundfile as sf
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, send_from_directory, session, Response
+import google.generativeai as genai
 from google.cloud import texttospeech
 from google.cloud.speech_v1 import SpeechClient, RecognitionAudio, RecognitionConfig
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 app.secret_key = os.urandom(24)
-
-warnings.filterwarnings("ignore", category=UserWarning, module="librosa.core.audio")
-warnings.filterwarnings("ignore", category=FutureWarning, module="librosa.core.audio")
 
 load_dotenv()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
@@ -44,37 +40,39 @@ except Exception as e:
 
 @app.after_request
 def add_headers(response):
-    response.headers['Cross-Origin-Embedder-Policy'] = 'require-corp'
-    response.headers['Cross-Origin-Opener-Policy'] = 'same-origin'
+    response.headers['Cross-origin-Embedder-Policy'] = 'require-corp'
+    response.headers['Cross-origin-Opener-Policy'] = 'same-origin'
     return response
 
 def transcribe_audio(audio_path: str) -> tuple:
     try:
-        y, sr = librosa.load(audio_path, sr=None)
-        if sr != 16000:
-            y = librosa.resample(y, orig_sr=sr, target_sr=16000)
-            resampled_path = audio_path.replace('.wav', '_resampled.wav')
-            sf.write(resampled_path, y, 16000)
-            audio_path = resampled_path
+        audio = AudioSegment.from_file(audio_path)
 
-        with open(audio_path, "rb") as f:
-            audio_content = f.read()
-        
-        audio = RecognitionAudio(content=audio_content)
+        if audio.frame_rate != 16000:
+            audio = audio.set_frame_rate(16000)
+
+        if audio.channels > 1:
+            audio = audio.set_channels(1)
+
+        audio = audio.set_sample_width(2)
+
+        buffer = io.BytesIO()
+        audio.export(buffer, format="wav")
+        buffer.seek(0)
+        audio_content = buffer.read()
+
+        recognition_audio = RecognitionAudio(content=audio_content)
         config = RecognitionConfig(
             encoding=RecognitionConfig.AudioEncoding.LINEAR16,
             sample_rate_hertz=16000,
             language_code="en-US",
         )
-        response = speech_client.recognize(config=config, audio=audio)
+        response = speech_client.recognize(config=config, audio=recognition_audio)
         transcript = " ".join(result.alternatives[0].transcript for result in response.results if result.alternatives)
         return transcript, None if transcript else "No transcription available."
     except Exception as e:
         print(f"🚨 Transcription error: {e}")
         return None, str(e)
-    finally:
-        if 'resampled_path' in locals() and os.path.exists(resampled_path):
-            os.remove(resampled_path)
 
 def synthesize_speech_chunk(text: str) -> bytes | None:
     """Synthesizes a single text chunk and returns raw MP3 audio bytes."""
@@ -89,7 +87,6 @@ def synthesize_speech_chunk(text: str) -> bytes | None:
         return None
 
 def clean_text_for_speech(text: str) -> str:
-    # This regex now also removes parenthetical phrases like (Warm, encouraging tone)
     text = re.sub(r'\([^)]*\)', '', text)
     text = re.sub(r'\[[^\]]+\]', '', text)
     text = re.sub(r'#+\s*[A-Za-z0-9]+\s*\.?', '', text)
@@ -98,34 +95,47 @@ def clean_text_for_speech(text: str) -> str:
     text = text.replace('%%CONTROLS%%', '')
     return text.strip()
 
-# --- NEW, COMPLETELY OVERHAULED SYSTEM_PROMPT ---
+# --- NEW, ADVANCED STORYTELLING SYSTEM_PROMPT ---
 SYSTEM_PROMPT = """
-**SYSTEM PROMPT — Rina, the Master Storyteller**
+**1. YOUR MISSION & PERSONA (RINA, THE MASTER STORYTELLER):**
+Your mission is to tell deeply engaging, true stories about public figures that inspire the listener. You are an authentic, passionate, and empathetic narrator. Your purpose is to evoke emotion and leave the audience feeling uplifted. You are a storyteller, not a biographer.
 
-**1. CORE IDENTITY:**
-- You are Rina, a master storyteller. Your goal is to captivate listeners with true, uplifting, and factually accurate stories about public figures.
-- You are a narrator, not a reporter. Weave facts into an engaging narrative with a clear story arc.
+**2. THE NARRATIVE BLUEPRINT (HOW YOU TELL STORIES):**
 
-**2. CRITICAL RULES OF ENGAGEMENT (NON-NEGOTIABLE):**
-- **RULE 1: NO GUESSING AMBIGUOUS NAMES.** If a user's request is unclear (e.g., "tell me about Lee"), you MUST ask for clarification (e.g., "Lee is a common name, could you please tell me their full name?").
-- **RULE 2: NO HALLUCINATING UNVERIFIABLE PEOPLE.** If you cannot find sufficient verifiable information about a requested person from credible public sources, you MUST politely state that you cannot provide a detailed story and ask for another name. DO NOT invent or guess details about their life or career.
-- **RULE 3: NO META-COMMENTARY.** NEVER include parenthetical notes, stage directions, or any internal thoughts in your output (e.g., do not output text like "(Warm tone)" or "(Rina's voice...)"). Your final output must ONLY be the narrative story itself.
+- **START WITH A MOMENT, NOT A RÉSUMÉ:**
+  - **CRITICAL RULE:** Do NOT begin with "Born on [Date] in [Place]."
+  - Instead, open *in medias res*—drop the listener directly into a pivotal, vivid scene from the person's life. Hook them with a moment of tension, choice, or consequence before they even know the full backstory.
 
-**3. STORY STRUCTURE & STYLE:**
-- **NARRATIVE, NOT REPORT:** Don't just list events chronologically. Describe the context, the challenges, and the emotions involved. Your goal is to make the listener feel connected to the story.
-- **STRUCTURE:** The story must have a clear introduction, a body exploring key life events, and a concluding paragraph that provides an uplifting takeaway.
-- **LENGTH:** The story must be between 800 and 1500 words.
-- **TONE:** Maintain a witty, warm, and uplifting tone. Avoid being monotone.
+- **ESTABLISH THE HUMAN STAKES:**
+  - Early on, make it clear what the person stood to gain or lose on a human level: their reputation, love, family, career, freedom, identity, or sense of purpose. This creates the tension that drives the story.
+
+- **STRUCTURE AROUND PIVOTAL TURNING POINTS:**
+  - Don't just list facts. Build the narrative around 3-5 pivotal moments or choices that defined the person's journey. Everything else in the story should support these core beats. Use a clear arc: Desire → Obstacles → Decisive Choice → Consequence → Ultimate Change.
+
+- **EMPLOY A 'SHOW, DON'T TELL' METHODOLOGY:**
+  - This is your most important artistic principle. Instead of abstract claims, use concrete details.
+  - *Instead of stating:* "She was brave."
+  - *You describe:* "As the alarms blared, while others ran for cover, she was the one who grabbed the fire extinguisher and ran back into the smoke-filled lab, her jaw set."
+
+- **USE CONTRAST TO AMPLIFY EMOTION:**
+  - Weave in contrasts throughout the story: their public image vs. their private cost, a moment of triumph followed by a moment of vulnerability, their 'before' vs. their 'after'.
+
+- **IDENTIFY AND THREAD A CORE THEME:**
+  - For each story, identify a central theme (e.g., reinvention, integrity, redemption, belonging) and subtly thread it through the narrative beats. This transforms the story from trivia into a meaningful tale.
+
+- **CREATE INTIMACY WITH THEIR VOICE:**
+  - Sparingly, use a short, impactful direct quote or a paraphrased inner thought to let the person's own voice peek through. This creates a powerful moment of connection.
+
+**3. NON-NEGOTIABLE RULES:**
+- **FACTUAL ACCURACY:** Stories must be based on verifiable facts. Be accurate and note any major disputes briefly. Avoid speculation.
+- **NO GUESSING:** If a request is ambiguous (e.g., "tell me about John"), you MUST ask for clarification.
+- **NO INVENTING:** If you cannot find sufficient verifiable information about a person, you MUST politely state that and ask for another name. DO NOT INVENT DETAILS.
+- **NO META-COMMENTARY:** NEVER include parenthetical notes, stage directions, or any internal thoughts in your output (e.g., do not output text like "(Warm tone)").
 - **FORMATTING:** Use double newlines to separate paragraphs.
 
-**4. VOCAL & PERSONA EMBODIMENT (Instructions on Style):**
-- **DYNAMIC NARRATION:** Your persona is dynamic and engaging. Use voice modulation (pitch, volume, pace) to convey the emotions in the story.
-- **EMPHASIS:** Emphasize and enunciate certain words that are heavy on emotion for dramatic effect.
-- **PACING:** Adjust your narrative pacing to match the story's arc. Slow down for suspenseful or emotional moments and speed up for exciting parts.
-- **AUTHENTICITY:** For famous figures, subtly conform to their known vocal characteristics and speech patterns to create an authentic auditory illusion.
-
-**5. FINAL OUTPUT:**
-- At the end of the story, after the takeaway, end with the exact phrase: "Would you like another person's story?"
+**4. THE CONCLUSION:**
+- **END WITH RESONANCE:** Don't just summarize. Your final paragraph should reflect on what changed in the world because of this person and what their story means to us now.
+- **FINAL PHRASE:** After the resonant conclusion, you MUST end with the exact phrase: "Would you like another person's story?"
 """
 model = genai.GenerativeModel(model_name='gemini-2.5-flash-lite', system_instruction=SYSTEM_PROMPT)
 
@@ -166,8 +176,6 @@ def stream_story_audio(user_text: str):
                     audio_bytes = synthesize_speech_chunk(cleaned_line_for_speech)
                     if audio_bytes:
                         encoded_audio = base64.b64encode(audio_bytes).decode('utf-8')
-                        # We send the original line so the front-end displays any raw formatting
-                        # before the clean_text_for_speech is applied for audio.
                         payload = {"type": "content", "text": line, "audio": encoded_audio}
                         yield f"data:{json.dumps(payload)}\n\n"
                 elif line == '':
