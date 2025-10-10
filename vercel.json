@@ -16,7 +16,7 @@
       "dest": "static/favicon.ico"
     },
     {
-      "src": "/favicon.png",        // <-- NEW RULE ADDED HERE
+      "src": "/favicon.png",
       "dest": "static/favicon.ico"
     },
     {
