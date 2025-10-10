@@ -9,7 +9,15 @@
   "routes": [
     {
       "src": "/static/(.*)",
-      "dest": "/static/$1"
+      "dest": "static/$1"
+    },
+    {
+      "src": "/favicon.ico",
+      "dest": "static/favicon.ico"
+    },
+    {
+      "src": "/",
+      "dest": "templates/index.html"
     },
     {
       "src": "/(.*)",

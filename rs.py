@@ -21,7 +21,15 @@ from google.cloud import texttospeech
 from google.cloud.speech_v1 import SpeechClient, RecognitionAudio, RecognitionConfig
 from google.oauth2 import service_account # Import this
 
-app = Flask(__name__, static_folder='static', template_folder='templates')
+# --- MODIFIED APP INITIALIZATION ---
+# Define the root path of the project
+root_path = os.path.dirname(os.path.abspath(__file__))
+
+# Configure Flask with explicit paths for templates and static files
+app = Flask(__name__,
+            static_folder=os.path.join(root_path, 'static'),
+            template_folder=os.path.join(root_path, 'templates'))
+
 app.secret_key = os.urandom(24)
 
 load_dotenv()
