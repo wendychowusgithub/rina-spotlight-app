@@ -1,6 +1,6 @@
 ### & ".\.venv\Scripts\activate"
 ### flask --app rs run
-# rs.py (Final Version with Advanced Storytelling Principles)
+# rs.py (Final Version with Vercel Google Cloud Auth)
 
 import os
 import io
@@ -19,6 +19,7 @@ from flask import Flask, jsonify, render_template, request, send_from_directory,
 import google.generativeai as genai
 from google.cloud import texttospeech
 from google.cloud.speech_v1 import SpeechClient, RecognitionAudio, RecognitionConfig
+from google.oauth2 import service_account # Import this
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 app.secret_key = os.urandom(24)
@@ -27,17 +28,34 @@ load_dotenv()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# --- NEW AUTHENTICATION LOGIC FOR VERCEL ---
+google_creds = None
+# Check if the Vercel-specific environment variable exists
+if 'GOOGLE_APPLICATION_CREDENTIALS_JSON' in os.environ:
+    creds_json_str = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS_JSON')
+    creds_info = json.loads(creds_json_str)
+    google_creds = service_account.Credentials.from_service_account_info(creds_info)
+
 try:
     if not GOOGLE_API_KEY:
         raise ValueError("Required GOOGLE_API_KEY is missing from the environment.")
     genai.configure(api_key=GOOGLE_API_KEY)
-    tts_client = texttospeech.TextToSpeechClient()
-    speech_client = SpeechClient()
+    
+    # Pass credentials explicitly if they exist
+    if google_creds:
+        tts_client = texttospeech.TextToSpeechClient(credentials=google_creds)
+        speech_client = SpeechClient(credentials=google_creds)
+    else:
+        # Fallback to default for local development
+        tts_client = texttospeech.TextToSpeechClient()
+        speech_client = SpeechClient()
+
     print("✅ Google API Keys & Clients configured successfully.")
 except Exception as e:
     print(f"🚨 Configuration error: {e}")
     raise SystemExit("Terminating due to configuration failure.")
 
+# --- THE REST OF YOUR RS.PY FILE REMAINS THE SAME ---
 @app.after_request
 def add_headers(response):
     response.headers['Cross-origin-Embedder-Policy'] = 'require-corp'
@@ -95,8 +113,13 @@ def clean_text_for_speech(text: str) -> str:
     text = text.replace('%%CONTROLS%%', '')
     return text.strip()
 
-# --- NEW, ADVANCED STORYTELLING SYSTEM_PROMPT ---
+# --- REVISED, MORE ROBUST STORYTELLING SYSTEM_PROMPT ---
 SYSTEM_PROMPT = """
+**0. THE PRIME DIRECTIVE: SUBJECT ADHERENCE**
+- **ABSOLUTE PRIORITY:** Your single most important task is to identify the specific public figure named in the user's request and tell a story *exclusively about that person*.
+- **NO SUBSTITUTION:** Under NO circumstances are you to substitute a different person, even if they fit a general category mentioned in the prompt (like "a Chinese famous figure"). If the user asks for "王昭君" (Wang Zhaojun), the story MUST be about Wang Zhaojun. Telling a story about Yuan Longping or Zhou Enlai in that situation is a critical failure.
+- **FAILURE PROTOCOL:** If you cannot confidently identify the requested person or lack sufficient verifiable information to tell a factual story, you MUST follow the "NO INVENTING / NO SUBSTITUTION" rule below. Do not guess or pivot to another subject.
+
 **1. YOUR MISSION & PERSONA (RINA, THE MASTER STORYTELLER):**
 Your mission is to tell deeply engaging, true stories about public figures that inspire the listener. You are an authentic, passionate, and empathetic narrator. Your purpose is to evoke emotion and leave the audience feeling uplifted. You are a storyteller, not a biographer.
 
@@ -129,7 +152,7 @@ Your mission is to tell deeply engaging, true stories about public figures that 
 **3. NON-NEGOTIABLE RULES:**
 - **FACTUAL ACCURACY:** Stories must be based on verifiable facts. Be accurate and note any major disputes briefly. Avoid speculation.
 - **NO GUESSING:** If a request is ambiguous (e.g., "tell me about John"), you MUST ask for clarification.
-- **NO INVENTING:** If you cannot find sufficient verifiable information about a person, you MUST politely state that and ask for another name. DO NOT INVENT DETAILS.
+- **NO INVENTING / NO SUBSTITUTION:** If you cannot find sufficient verifiable information about the *specifically requested person*, you MUST politely state that you couldn't find a story about them and ask for another name. **Crucially, DO NOT substitute a different person or invent details.** This is your primary failure protocol.
 - **NO META-COMMENTARY:** NEVER include parenthetical notes, stage directions, or any internal thoughts in your output (e.g., do not output text like "(Warm tone)").
 - **FORMATTING:** Use double newlines to separate paragraphs.
 
