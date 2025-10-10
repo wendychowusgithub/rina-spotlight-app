@@ -10,3 +10,5 @@ __pycache__/
 
 # IDE settings
 .vscode/
+# Ignore Google Cloud credential files
+*.json

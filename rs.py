@@ -21,8 +21,8 @@ from google.cloud import texttospeech
 from google.cloud.speech_v1 import SpeechClient, RecognitionAudio, RecognitionConfig
 from google.oauth2 import service_account # Import this
 
-# --- MODIFIED APP INITIALIZATION ---
-# Define the root path of the project
+# --- CORRECT APP INITIALIZATION ---
+# Define the root path of the project for Vercel
 root_path = os.path.dirname(os.path.abspath(__file__))
 
 # Configure Flask with explicit paths for templates and static files
@@ -34,27 +34,31 @@ app.secret_key = os.urandom(24)
 
 load_dotenv()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# --- NEW AUTHENTICATION LOGIC FOR VERCEL ---
+# --- CORRECT AUTHENTICATION LOGIC FOR VERCEL ---
 google_creds = None
 # Check if the Vercel-specific environment variable exists
 if 'GOOGLE_APPLICATION_CREDENTIALS_JSON' in os.environ:
     creds_json_str = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS_JSON')
-    creds_info = json.loads(creds_json_str)
-    google_creds = service_account.Credentials.from_service_account_info(creds_info)
+    try:
+        creds_info = json.loads(creds_json_str)
+        google_creds = service_account.Credentials.from_service_account_info(creds_info)
+    except json.JSONDecodeError:
+        print("🚨 CRITICAL ERROR: Could not parse GOOGLE_APPLICATION_CREDENTIALS_JSON.")
+        google_creds = None
 
 try:
     if not GOOGLE_API_KEY:
         raise ValueError("Required GOOGLE_API_KEY is missing from the environment.")
     genai.configure(api_key=GOOGLE_API_KEY)
     
-    # Pass credentials explicitly if they exist
+    # Pass credentials explicitly to the clients if they were loaded
     if google_creds:
         tts_client = texttospeech.TextToSpeechClient(credentials=google_creds)
         speech_client = SpeechClient(credentials=google_creds)
     else:
-        # Fallback to default for local development
+        # Fallback for local development (relies on gcloud CLI auth)
+        print("⚠️ No service account credentials found, using default for local dev.")
         tts_client = texttospeech.TextToSpeechClient()
         speech_client = SpeechClient()
 
